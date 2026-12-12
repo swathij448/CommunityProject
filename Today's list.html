@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Today’s List</title>
+<meta name="claude:search" content="A simple to-do list app. Add tasks, tick them off, filter by active or done, edit or delete items, and clear finished ones. Looks like a clean paper checklist in sage green and ink blue. Tasks are remembered in the browser.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  --bg:#eef2ea; --card:#fbfcf9; --ink:#1f2a44; --muted:#6b7590; --line:#d5dccb; --accent:#3f6b4f; --accent-ink:#fff; --danger:#a63d3d;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--bg:#14181f;--card:#1c222c;--ink:#e6eaf3;--muted:#8d97ad;--line:#2d3544;--accent:#7fb592;--accent-ink:#10231a;--danger:#e08080}
+}
+:root[data-theme="dark"]{--bg:#14181f;--card:#1c222c;--ink:#e6eaf3;--muted:#8d97ad;--line:#2d3544;--accent:#7fb592;--accent-ink:#10231a;--danger:#e08080}
+html{scroll-padding-top:env(safe-area-inset-top,0px);color-scheme:light dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Fraunces",Georgia,serif;min-height:100vh;display:flex;justify-content:center;padding:32px 16px}
+main{width:100%;max-width:560px}
+h1{font-size:2.2rem;margin:0 0 4px;font-weight:600;letter-spacing:-.01em}
+.sub{margin:0 0 24px;color:var(--muted);font-family:system-ui,sans-serif;font-size:.95rem}
+.add{display:flex;gap:8px;margin-bottom:16px}
+input[type=text]{flex:1;min-width:0;padding:12px 14px;font:inherit;font-size:1rem;background:var(--card);color:var(--ink);border:1.5px solid var(--line);border-radius:10px}
+input[type=text]:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button{font-family:system-ui,sans-serif;font-size:.95rem;cursor:pointer;border:0;border-radius:10px;padding:12px 16px;background:var(--accent);color:var(--accent-ink);font-weight:600}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button{background:transparent;color:var(--muted);padding:6px 12px;border:1px solid var(--line);border-radius:999px;font-weight:500}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+ul{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+li{display:flex;align-items:center;gap:12px;padding:13px 14px;border-bottom:1px solid var(--line)}
+li:last-child{border-bottom:0}
+li input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent);flex:none;cursor:pointer}
+li span{flex:1;overflow-wrap:anywhere;font-size:1.05rem}
+li.done span{text-decoration:line-through;color:var(--muted)}
+li .edit{flex:1;padding:6px 8px;font-size:1rem}
+.icon{background:transparent;color:var(--muted);padding:6px 8px;font-weight:500}
+.icon:hover{color:var(--ink)} .icon.del:hover{color:var(--danger)}
+.empty{padding:28px 16px;text-align:center;color:var(--muted);font-family:system-ui,sans-serif}
+footer{display:flex;justify-content:space-between;align-items:center;margin-top:14px;color:var(--muted);font-family:system-ui,sans-serif;font-size:.9rem}
+footer button{background:transparent;color:var(--muted);padding:6px 0;font-weight:500;text-decoration:underline}
+</style>
+</head>
+<body>
+<main>
+  <h1>Today’s list</h1>
+  <p class="sub" id="date"></p>
+  <div class="add">
+    <input type="text" id="new" placeholder="What needs doing?" aria-label="New task" maxlength="200">
+    <button id="addBtn">Add task</button>
+  </div>
+  <div class="tabs" role="group" aria-label="Filter tasks">
+    <button data-f="all" aria-pressed="true">All</button>
+    <button data-f="active" aria-pressed="false">To do</button>
+    <button data-f="done" aria-pressed="false">Done</button>
+  </div>
+  <ul id="list"></ul>
+  <footer>
+    <span id="count"></span>
+    <button id="clear">Clear completed</button>
+  </footer>
+</main>
+<script>
+(function(){
+  var KEY="todo-items", tasks=[], filter="all", editing=null;
+  try{ var s=localStorage.getItem(KEY); if(s) tasks=JSON.parse(s)||[]; }catch(e){ tasks=[]; }
+  function save(){ try{ localStorage.setItem(KEY, JSON.stringify(tasks)); }catch(e){} }
+  var $=function(id){return document.getElementById(id)};
+  $("date").textContent=new Date().toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"});
+
+  function render(){
+    var ul=$("list"); ul.innerHTML="";
+    var shown=tasks.filter(function(t){return filter==="all"||(filter==="done"?t.done:!t.done)});
+    if(!shown.length){
+      var e=document.createElement("li"); e.className="empty";
+      e.textContent= tasks.length ? "Nothing here. Try another filter." : "No tasks yet. Add your first one above.";
+      ul.appendChild(e);
+    }
+    shown.forEach(function(t){
+      var li=document.createElement("li"); if(t.done) li.className="done";
+      var cb=document.createElement("input"); cb.type="checkbox"; cb.checked=t.done; cb.setAttribute("aria-label","Mark done");
+      cb.onchange=function(){t.done=cb.checked;save();render()};
+      li.appendChild(cb);
+      if(editing===t.id){
+        var inp=document.createElement("input"); inp.type="text"; inp.className="edit"; inp.value=t.text;
+        var commit=function(){var v=inp.value.trim(); if(v) t.text=v; editing=null; save(); render()};
+        inp.onkeydown=function(ev){ if(ev.key==="Enter") commit(); if(ev.key==="Escape"){editing=null;render()} };
+        inp.onblur=commit;
+        li.appendChild(inp); setTimeout(function(){inp.focus();inp.select()},0);
+      } else {
+        var sp=document.createElement("span"); sp.textContent=t.text; li.appendChild(sp);
+        var ed=document.createElement("button"); ed.className="icon"; ed.textContent="Edit";
+        ed.onclick=function(){editing=t.id;render()};
+        var del=document.createElement("button"); del.className="icon del"; del.textContent="Delete";
+        del.onclick=function(){tasks=tasks.filter(function(x){return x!==t});save();render()};
+        li.appendChild(ed); li.appendChild(del);
+      }
+      ul.appendChild(li);
+    });
+    var left=tasks.filter(function(t){return !t.done}).length;
+    $("count").textContent=left+(left===1?" task left":" tasks left");
+    $("clear").style.visibility=tasks.some(function(t){return t.done})?"visible":"hidden";
+  }
+  function add(){
+    var v=$("new").value.trim(); if(!v) return;
+    tasks.push({id:Date.now()+Math.random(),text:v,done:false});
+    $("new").value=""; save(); render();
+  }
+  $("addBtn").onclick=add;
+  $("new").onkeydown=function(e){if(e.key==="Enter")add()};
+  $("clear").onclick=function(){tasks=tasks.filter(function(t){return !t.done});save();render()};
+  document.querySelectorAll(".tabs button").forEach(function(b){
+    b.onclick=function(){
+      filter=b.dataset.f;
+      document.querySelectorAll(".tabs button").forEach(function(x){x.setAttribute("aria-pressed",x===b)});
+      render();
+    };
+  });
+  render();
+})();
+</script>
+</body>
+</html>
